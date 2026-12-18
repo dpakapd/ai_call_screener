@@ -28,7 +28,7 @@ async def handle_incoming_call(request: Request):
     response = VoiceResponse()
     
     greeting = (
-        "Hi, I’m Freya, the assistant for Deepak. "
+        "Hi.. This is Freya, answering Deepak’s phone. How can I help you? "
         "Go ahead and leave a brief message with your name and number. "
         "If it’s urgent please text Deepak."
     )

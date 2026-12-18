@@ -34,7 +34,7 @@ One thing to know before you copy this: call forwarding codes vary by carrier, a
 
 I could have recorded my own voice, or generated a fancy natural voice with an AI model, but both felt like over-engineering. Twilio can speak using Amazon Polly voices directly from TwiML, so the greeting is just a line of code:
 
-> "Hi, I'm Freya, the assistant for Deepak. Go ahead and leave a brief message with your name and number. If it's urgent please text Deepak."
+> "Hi.. This is Freya, answering Deepak's phone. How can I help you? Go ahead and leave a brief message with your name and number. If it's urgent please text Deepak."
 
 She speaks in `Polly.Olivia-Neural`, an Australian English voice. In the original build she introduced herself as Aditi, in Indian English; she has since been renamed Freya and given the Australian voice, because it sits better alongside the other assistant in our house. The last sentence of the greeting matters more than the voice, though: *if it's urgent, text me*. That is the escape hatch if the AI ever judges a call wrongly.
 
