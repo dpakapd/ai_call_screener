@@ -5,3 +5,4 @@ google-genai==1.66.0
 httpx==0.28.1
 python-multipart==0.0.22
 python-dotenv==1.2.2
+websockets==16.0

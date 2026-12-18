@@ -20,7 +20,7 @@ Transcription was never the bottleneck. Judgment was. I wanted something that wo
 
 My phone forwards calls from unknown numbers to a dedicated Twilio number. Twilio asks my Raspberry Pi what to do; the Pi answers with a greeting and records a short message. When the caller hangs up, the Pi downloads the recording, hands the raw audio to Google's Gemini, and asks one question: is this spam or legitimate, and if legitimate, who called and why? Gemini answers in strict JSON. The Pi then sends me a Telegram message with the caller's name, number, and a summary. Spam gets flagged as spam; legitimate calls get flagged as voicemail worth reading. Either way, my phone stays silent and I stay in control.
 
-Notice what is *not* in this design: there is no live conversation. The assistant does not talk back and forth with the caller. That was a deliberate choice, mostly about cost. Twilio charges $0.0085 per minute for incoming calls, and a conversational AI would happily keep a telemarketer talking while the meter runs, burning AI tokens on top. A 20-second recorded message costs a fraction of a cent and captures everything a screener needs. Simple, cheap, and honestly more polite — nobody wants to argue with a robot.
+The original design had no live conversation at all: a greeting, a 20-second recording, done. That was a deliberate choice, mostly about cost — Twilio charges $0.0085 per minute for incoming calls, and a conversational AI would happily keep a telemarketer talking while the meter runs. It worked well for months. Then, in December 2026, I asked the obvious question: what if she could actually talk? The rest of this report covers both versions, because the interactive one only makes sense once you see what it replaced.
 
 ## The pieces
 
@@ -106,3 +106,24 @@ The other failure modes are mundane: the tunnel drops, the Pi loses power, a rec
 The ideas from the article still stand. She could check my calendar and tell callers when I will be free. She could hold a genuine two-way conversation for callers who sound legitimate. She could learn which numbers matter to my family and wave them straight through.
 
 For now, though, she does the one job I hired her for: my phone no longer rings for strangers, the doctor's message still reaches me, and every unknown number gets a polite Australian greeting and twenty seconds to make its case.
+
+
+## Update, December 2026: Freya learns to talk
+
+The recorded-message version had one weakness I kept noticing: it could not ask a follow-up question. If a caller mumbled their name, or forgot to say why they called, that was all I got. A real assistant would say "sorry, who is this?" So I looked at making her interactive, and considered three ways to give her a brain.
+
+**A small language model on the Pi Zero** was the first idea and the fastest to die. The Zero has 416 MB of RAM total. The smallest useful SLM needs about 700 MB before speech-to-text and text-to-speech even enter the picture. Dead end.
+
+**A small language model on my Pi 5** was possible — it has 15 GB and already runs a 3B model for my home voice assistant. But every phone turn would be speech-to-text, then the model thinking, then text-to-speech: three to five seconds of silence between exchanges. On a phone call, that feels broken. It would also compete with the home assistant for the same CPU. Fun build, mediocre assistant.
+
+**Gemini Live, bridged through the Zero,** is what I built. The Zero does no thinking at all; it is a translator. Twilio streams the caller's audio to the Pi over a websocket (Media Streams), the Pi converts phone audio — 8 kHz mu-law — into the 16 kHz PCM Gemini Live expects, and converts Freya's 24 kHz voice back for the phone line. That is the whole job, and a Pi Zero can do it in its sleep.
+
+Freya's instructions make her a personal assistant taking a message, not a chatbot. Greet the caller, get the name, the callback number, and briefly why they called. Sales pitches, telemarketers, robocalls, and surveys get politely shown the door — "Thanks, Deepak isn't interested. Goodbye." — with no debating. Urgent callers are told to text me directly. She never gives out my personal information or schedule, and if someone asks whether she is AI, she answers honestly and gets back to taking the message. One or two short sentences per reply, friendly Australian accent.
+
+The part I care about most is the leash. The prompt tells her to finish within 40 seconds, but prompts are suggestions, so the code enforces a **hard cap of 55 seconds** and ends the call no matter what either side is saying. Silence for 15 seconds also ends it. This matters because of how Twilio bills: by the minute. A 20-second call and a 55-second call cost the same voice minute, so capping at 55 keeps every screened call inside exactly one billed minute while giving her room for a real exchange. Add Media Streams at $0.0044 per minute and Gemini Live audio at roughly $0.005 per minute in and $0.018 per minute out, and a full interactive call costs about **2.7 cents**. A hundred screened calls a month is under three dollars.
+
+I also priced the turn-based alternative — Twilio's `<Gather>`, where she asks, the caller answers, and Gemini decides the next question. It sounds cheaper and is not: speech recognition there costs $0.02 *per turn*, so a three-turn call lands near 8 cents, roughly triple the Gemini Live version, for a worse experience with pauses and no interruptions. Worth checking the arithmetic before assuming the simple option is the cheap one. I nearly didn't.
+
+When the conversation ends, the transcript goes through the same Gemini classification as before, and I get the same Telegram summary. The original record-and-screen endpoints are still in the code, one webhook change away, because a fallback you have tested beats a fallback you imagine.
+
+My first test call lasted 43 seconds. She greeted me, took the message, and wrapped up like she had been doing it for years. Adhbutham — wonderful.

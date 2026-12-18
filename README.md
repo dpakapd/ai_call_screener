@@ -11,21 +11,25 @@ It is. I got it done using Twilio and Gemini, running on a Raspberry Pi Zero 2 W
 ## How it works
 
 1. My phone forwards calls from unknown numbers to a dedicated Twilio number.
-2. Twilio hits the `/incoming-call` webhook on the Pi (through an ngrok tunnel). The Pi replies with TwiML: a greeting in an Australian voice — *"Hi, I'm Freya, the assistant for Deepak"* — and records up to 20 seconds of audio.
-3. When the recording finishes, Twilio posts to `/process-voicemail`. The Pi acknowledges immediately and does the real work in a background task, so the caller is never kept waiting.
-4. The Pi downloads the `.wav` recording from Twilio and sends the raw audio to Gemini (`gemini-flash-latest`). Gemini listens to it directly — no separate transcription step — and returns strict JSON: `status` (`legit` or `spam`), `caller_name`, `callback_number`, and a `summary`.
+2. Twilio hits the `/incoming-call-live` webhook on the Pi (through an ngrok tunnel) and opens a live audio stream to it. The Pi bridges that stream to **Gemini Live**, and Freya actually talks to the caller — *"Hi, I'm Freya, the assistant for Deepak. Who's calling, please?"*
+3. She works like a personal assistant taking a message: get the name, the callback number, and briefly why they called. Sales pitches get politely shown the door. Urgent callers are told to text me directly. The whole conversation is hard-capped at **55 seconds** in code, so no caller — human or bot — can keep her chatting and run up the bill.
+4. When the call ends, the transcript goes to Gemini (`gemini-flash-latest`) for a strict JSON verdict: `status` (`legit` or `spam`), `caller_name`, `callback_number`, and a `summary`.
 5. I get a Telegram message with the caller's name, number, and a concise summary. Legitimate calls and likely spam get different headers, so I can glance and move on.
-6. A nightly cron job deletes Twilio recordings older than 10 days, so storage stays at $0.00.
 
-## Why one-way screening?
+The original record-and-screen flow (`/incoming-call` → 20-second recording → Gemini listens to the audio) is still in the code as a fallback. Freya went interactive in December 2026; [REPORT.md](REPORT.md) tells that story.
 
-I deliberately did not build a conversational agent that talks back and forth with the caller. Every extra minute on the call is billed by Twilio ($0.0085 per minute for incoming calls), and a chatty AI burns tokens on top of that. A 20-second recorded message costs almost nothing, and honestly, for screening, it is all you need. The greeting also tells urgent callers to text me directly — that is the safety net if Gemini ever misclassifies a call.
+## Why interactive, and why the cap?
+
+The first version was deliberately one-way: a greeting and a 20-second recording, because a conversational agent could keep a telemarketer talking while Twilio's meter runs ($0.0085 per minute for incoming calls). What changed my mind was the arithmetic. Twilio bills by the minute, so a 20-second call and a 55-second call cost the same voice minute. Add Media Streams ($0.0044/min) and Gemini Live audio (about $0.005/min in, $0.018/min out), and a full interactive call costs roughly **2.7 cents** — for a real conversation where Freya can ask "sorry, who is this?" instead of hoping the caller volunteers it.
+
+The 55-second hard cap is what makes this safe. She is prompted to finish in 40, and the code ends the call at 55 no matter what. The greeting still tells urgent callers to text me directly — that is the safety net if Gemini ever misclassifies a call.
 
 ## What's in this repo
 
 | File | What it does |
 |---|---|
-| `main.py` | The FastAPI app: greeting, recording, Gemini evaluation, Telegram alert |
+| `main.py` | The FastAPI app: webhooks, Gemini evaluation, Telegram alert |
+| `freya_live.py` | The interactive bridge: Twilio Media Streams ↔ Gemini Live, 55s cap |
 | `cleanup_recordings.py` | Deletes Twilio recordings older than 10 days (run nightly by cron) |
 | `requirements.txt` | Python dependencies, pinned to the versions running on the Pi |
 | `.env.example` | The five secrets you need to provide |
@@ -68,7 +72,7 @@ Restart=always
 WantedBy=multi-user.target
 ```
 
-Do the same for ngrok (`ngrok http 8000 --url=<your-static-domain>`), enable both, and point your Twilio number's voice webhook at `https://<your-static-domain>/incoming-call` (HTTP POST). Finally, set up call forwarding for unknown numbers on your phone/carrier to the Twilio number — the exact codes vary by carrier, and some carriers charge for forwarding, so check first.
+Do the same for ngrok (`ngrok http 8000 --url=<your-static-domain>`), enable both, and point your Twilio number's voice webhook at `https://<your-static-domain>/incoming-call-live` (HTTP POST) for interactive Freya, or `/incoming-call` for the original record-and-screen flow. Finally, set up call forwarding for unknown numbers on your phone/carrier to the Twilio number — the exact codes vary by carrier, and some carriers charge for forwarding, so check first.
 
 Add the cleanup job to crontab:
 
