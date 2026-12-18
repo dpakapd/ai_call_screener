@@ -14,7 +14,7 @@ It is. I got it done using Twilio and Gemini, running on a Raspberry Pi Zero 2 W
 2. Twilio hits the `/incoming-call-live` webhook on the Pi (through an ngrok tunnel) and opens a live audio stream to it. The Pi bridges that stream to **Gemini Live**, and Freya actually talks to the caller — *"Hi.. This is Freya, answering Deepak's phone. How can I help you?"*
 3. She works like a personal assistant taking a message: get the name, the callback number, and briefly why they called. Sales pitches get politely shown the door. Urgent callers are told to text me directly. The whole conversation is hard-capped at **55 seconds** in code, so no caller — human or bot — can keep her chatting and run up the bill.
 4. When the call ends, the transcript goes to Gemini (`gemini-flash-latest`) for a strict JSON verdict: `status` (`legit` or `spam`), `caller_name`, `callback_number`, and a `summary`.
-5. I get a Telegram message with the caller's name, number, and a concise summary. Legitimate calls and likely spam get different headers, so I can glance and move on.
+5. I get a Telegram message with the caller's name, number, and a concise summary. Legitimate calls ping me; likely spam arrives silently, so I can check what she caught without being interrupted by it.
 
 The original record-and-screen flow (`/incoming-call` → 20-second recording → Gemini listens to the audio) is still in the code as a fallback. Freya went interactive in December 2026; [REPORT.md](REPORT.md) tells that story.
 

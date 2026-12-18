@@ -130,7 +130,8 @@ async def analyze_and_notify(recording_url: str, caller_phone: str):
         payload = {
             "chat_id": chat_id,
             "text": message_text,
-            "parse_mode": "Markdown"
+            "parse_mode": "Markdown",
+            "disable_notification": status != "legit"
         }
         
         tg_response = await http_client.post(telegram_url, json=payload)
@@ -212,7 +213,8 @@ async def analyze_transcript_and_notify(caller_phone: str, transcript: str):
         tg_response = await http_client.post(
             f"https://api.telegram.org/bot{bot_token}/sendMessage",
             json={"chat_id": os.getenv("TELEGRAM_CHAT_ID"),
-                  "text": message_text, "parse_mode": "Markdown"}
+                  "text": message_text, "parse_mode": "Markdown",
+                  "disable_notification": status != "legit"}
         )
     print(f"✅ Freya Live Telegram alert sent ({status}): {tg_response.status_code}")
 

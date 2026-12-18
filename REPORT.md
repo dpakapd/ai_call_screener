@@ -85,7 +85,7 @@ The verdict arrives on my phone as a Telegram message from my own bot:
 - 📞 **New Voicemail Alert** — with the caller's name, their number, and Gemini's summary.
 - 🚫 **Likely Spam Detected** — same format, so I can see what was filtered without opening anything.
 
-In the original article, the notification went out over WhatsApp via Twilio, and only for legitimate calls. Two things changed in practice. First, delivery moved to Telegram, which is simpler to run for a personal bot. Second, I now get told about spam too, clearly labelled — knowing what she caught is how I trust what she lets through.
+In the original article, the notification went out over WhatsApp via Twilio, and only for legitimate calls. Two things changed in practice. First, delivery moved to Telegram, which is simpler to run for a personal bot. Second, I now get told about spam too, clearly labelled — knowing what she caught is how I trust what she lets through — though spam now arrives silently, without a ping, because being interrupted by a summary of an interruption rather defeats the purpose.
 
 ### 7. Cleanup — keeping the bill at zero
 
