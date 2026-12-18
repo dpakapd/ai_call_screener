@@ -34,9 +34,9 @@ One thing to know before you copy this: call forwarding codes vary by carrier, a
 
 I could have recorded my own voice, or generated a fancy natural voice with an AI model, but both felt like over-engineering. Twilio can speak using Amazon Polly voices directly from TwiML, so the greeting is just a line of code:
 
-> "Hi.. This is Vaani, answering Deepak's phone. How can I help you? Go ahead and leave a brief message with your name and number. If it's urgent please text Deepak."
+> "Hi.. This is Kamakshi, answering Deepak's phone. How can I help you? Go ahead and leave a brief message with your name and number. If it's urgent please text Deepak."
 
-She speaks in `Polly.Olivia-Neural`, an Australian English voice. In the original build she introduced herself as Aditi, in Indian English; she has since been renamed Vaani and given the Australian voice, because it sits better alongside the other assistant in our house. The last sentence of the greeting matters more than the voice, though: *if it's urgent, text me*. That is the escape hatch if the AI ever judges a call wrongly.
+She speaks in `Polly.Olivia-Neural`, an Australian English voice. In the original build she introduced herself as Aditi, in Indian English; she has since been renamed Kamakshi and given the Australian voice, because it sits better alongside the other assistant in our house. The last sentence of the greeting matters more than the voice, though: *if it's urgent, text me*. That is the escape hatch if the AI ever judges a call wrongly.
 
 Generating the TwiML in my own backend, instead of hardcoding it in Twilio's console, means I can change the greeting, the voice, or the recording length with a code edit and a service restart. No clicking through dashboards.
 
@@ -108,7 +108,7 @@ The ideas from the article still stand. She could check my calendar and tell cal
 For now, though, she does the one job I hired her for: my phone no longer rings for strangers, the doctor's message still reaches me, and every unknown number gets a polite Australian greeting and twenty seconds to make its case.
 
 
-## Update, December 2026: Vaani learns to talk
+## Update, December 2026: Kamakshi learns to talk
 
 The recorded-message version had one weakness I kept noticing: it could not ask a follow-up question. If a caller mumbled their name, or forgot to say why they called, that was all I got. A real assistant would say "sorry, who is this?" So I looked at making her interactive, and considered three ways to give her a brain.
 
@@ -116,9 +116,9 @@ The recorded-message version had one weakness I kept noticing: it could not ask 
 
 **A small language model on my Pi 5** was possible — it has 15 GB and already runs a 3B model for my home voice assistant. But every phone turn would be speech-to-text, then the model thinking, then text-to-speech: three to five seconds of silence between exchanges. On a phone call, that feels broken. It would also compete with the home assistant for the same CPU. Fun build, mediocre assistant.
 
-**Gemini Live, bridged through the Zero,** is what I built. The Zero does no thinking at all; it is a translator. Twilio streams the caller's audio to the Pi over a websocket (Media Streams), the Pi converts phone audio — 8 kHz mu-law — into the 16 kHz PCM Gemini Live expects, and converts Vaani's 24 kHz voice back for the phone line. That is the whole job, and a Pi Zero can do it in its sleep.
+**Gemini Live, bridged through the Zero,** is what I built. The Zero does no thinking at all; it is a translator. Twilio streams the caller's audio to the Pi over a websocket (Media Streams), the Pi converts phone audio — 8 kHz mu-law — into the 16 kHz PCM Gemini Live expects, and converts Kamakshi's 24 kHz voice back for the phone line. That is the whole job, and a Pi Zero can do it in its sleep.
 
-Vaani's instructions make her a personal assistant taking a message, not a chatbot. Greet the caller, get the name, the callback number, and briefly why they called. Sales pitches, telemarketers, robocalls, and surveys get politely shown the door — "Thanks, Deepak isn't interested. Goodbye." — with no debating. Urgent callers are told to text me directly. She never gives out my personal information or schedule, and if someone asks whether she is AI, she answers honestly and gets back to taking the message. One or two short sentences per reply, friendly Australian accent.
+Kamakshi's instructions make her a personal assistant taking a message, not a chatbot. Greet the caller, get the name, the callback number, and briefly why they called. Sales pitches, telemarketers, robocalls, and surveys get politely shown the door — "Thanks, Deepak isn't interested. Goodbye." — with no debating. Urgent callers are told to text me directly. She never gives out my personal information or schedule, and if someone asks whether she is AI, she answers honestly and gets back to taking the message. One or two short sentences per reply, friendly Australian accent.
 
 The part I care about most is the leash. The prompt tells her to finish within 40 seconds, but prompts are suggestions, so the code enforces a **hard cap of 55 seconds** and ends the call no matter what either side is saying. Silence for 15 seconds also ends it. This matters because of how Twilio bills: by the minute. A 20-second call and a 55-second call cost the same voice minute, so capping at 55 keeps every screened call inside exactly one billed minute while giving her room for a real exchange. Add Media Streams at $0.0044 per minute and Gemini Live audio at roughly $0.005 per minute in and $0.018 per minute out, and a full interactive call costs about **2.7 cents**. A hundred screened calls a month is under three dollars.
 

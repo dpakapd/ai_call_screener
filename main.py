@@ -30,7 +30,7 @@ async def handle_incoming_call(request: Request):
     response = VoiceResponse()
     
     greeting = (
-        "Hi.. This is Vaani, answering Deepak’s phone. How can I help you? "
+        "Hi.. This is Kamakshi, answering Deepak’s phone. How can I help you? "
         "Go ahead and leave a brief message with your name and number. "
         "If it’s urgent please text Deepak."
     )
@@ -163,12 +163,12 @@ async def process_voicemail(
 
 
 # ---------------------------------------------------------------------------
-# 4. Vaani Live (interactive screening, prototype)
+# 4. Kamakshi Live (interactive screening, prototype)
 # ---------------------------------------------------------------------------
 async def analyze_transcript_and_notify(caller_phone: str, transcript: str):
-    """Classify a Vaani Live conversation transcript and alert via Telegram."""
+    """Classify a Kamakshi Live conversation transcript and alert via Telegram."""
     if os.getenv("FREYA_NOTIFY", "1") == "0":
-        print("Vaani Live notify disabled (staging); transcript:\n" + transcript)
+        print("Kamakshi Live notify disabled (staging); transcript:\n" + transcript)
         return
     evaluation_schema = types.Schema(
         type="OBJECT",
@@ -200,7 +200,7 @@ async def analyze_transcript_and_notify(caller_phone: str, transcript: str):
     except Exception as e:
         print(f"❌ Transcript evaluation failed: {e}")
         decision = {"status": "legit", "caller_name": "Unknown",
-                    "summary": "Vaani Live transcript:\n" + transcript}
+                    "summary": "Kamakshi Live transcript:\n" + transcript}
 
     status = decision.get("status", "unknown")
     header = "📞 *New Voicemail Alert*" if status == "legit" else "🚫 *Likely Spam Detected*"
@@ -218,12 +218,12 @@ async def analyze_transcript_and_notify(caller_phone: str, transcript: str):
                   "text": message_text, "parse_mode": "Markdown",
                   "disable_notification": status != "legit"}
         )
-    print(f"✅ Vaani Live Telegram alert sent ({status}): {tg_response.status_code}")
+    print(f"✅ Kamakshi Live Telegram alert sent ({status}): {tg_response.status_code}")
 
 
 @app.post("/incoming-call-live")
 async def handle_incoming_call_live(request: Request):
-    """Interactive variant: stream the call to Vaani Live (Gemini Live)."""
+    """Interactive variant: stream the call to Kamakshi Live (Gemini Live)."""
     form = await request.form()
     caller = form.get("From", "Unknown")
     host = request.headers.get("host")
@@ -246,14 +246,14 @@ async def media_stream(websocket: WebSocket):
 
 
 # ---------------------------------------------------------------------------
-# 5. Vaani Outbound (call a business on Deepak's behalf)
+# 5. Kamakshi Outbound (call a business on Deepak's behalf)
 # ---------------------------------------------------------------------------
 OUTBOUND_TASKS = {}
 
 async def report_outbound_result(task, transcript):
     """Summarize an outbound call and alert via Telegram."""
     prompt = (
-        "Below is a transcript of a call Vaani made on Deepak's behalf.\n"
+        "Below is a transcript of a call Kamakshi made on Deepak's behalf.\n"
         f"Task: {task['goal']}\n\n"
         "Report the outcome in 2-4 short sentences: was it booked/done, the exact "
         "date and time if booked, who she spoke with if named, and anything "
@@ -270,7 +270,7 @@ async def report_outbound_result(task, transcript):
         await http_client.post(
             f"https://api.telegram.org/bot{bot_token}/sendMessage",
             json={"chat_id": os.getenv("TELEGRAM_CHAT_ID"),
-                  "text": f"📞 *Vaani outbound call*\n\n{summary}",
+                  "text": f"📞 *Kamakshi outbound call*\n\n{summary}",
                   "parse_mode": "Markdown"}
         )
     task["result"] = summary
@@ -280,7 +280,7 @@ async def report_outbound_result(task, transcript):
 
 @app.post("/outbound-call")
 async def start_outbound_call(request: Request):
-    """Place an outbound Vaani call. Localhost/token only: never public."""
+    """Place an outbound Kamakshi call. Localhost/token only: never public."""
     token = os.getenv("FREYA_OUTBOUND_TOKEN")
     if not token or request.headers.get("x-freya-token") != token:
         return Response(content="forbidden", status_code=403)

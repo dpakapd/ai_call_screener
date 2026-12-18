@@ -1,8 +1,8 @@
-"""Vaani Live: interactive call screening via Twilio Media Streams + Gemini Live.
+"""Kamakshi Live: interactive call screening via Twilio Media Streams + Gemini Live.
 
 Twilio streams the caller's audio (mu-law, 8 kHz) over a websocket; this
 module bridges it to a Gemini Live session (PCM, 16 kHz in / 24 kHz out)
-and streams Vaani's voice back. The Pi does no thinking, only audio
+and streams Kamakshi's voice back. The Pi does no thinking, only audio
 conversion. Hard cap: the call is ended at MAX_CALL_SECONDS no matter what.
 """
 import asyncio
@@ -21,11 +21,11 @@ LIVE_MODEL = os.getenv("FREYA_LIVE_MODEL", "gemini-live-1")
 MAX_CALL_SECONDS = int(os.getenv("FREYA_MAX_CALL_SECONDS", "55"))
 SILENCE_TIMEOUT = 15
 
-SYSTEM_INSTRUCTION = """You are Vaani, the assistant for Deepak. You answer his
+SYSTEM_INSTRUCTION = """You are Kamakshi, the assistant for Deepak. You answer his
 phone for unknown callers and screen the call.
 
 Your job, quickly and politely:
-1. Greet the caller: "Hi.. This is Vaani, answering Deepak's phone. How can I help you?"
+1. Greet the caller: "Hi.. This is Kamakshi, answering Deepak's phone. How can I help you?"
 2. Find out their name, the number to call back, and briefly why they are calling.
 3. If it is a sales pitch, telemarketing, a robocall, or a survey, politely end
    the call: "Thanks, Deepak isn't interested. Goodbye." Do not debate.
@@ -125,7 +125,7 @@ async def handle_media_stream(websocket: WebSocket, ai_client, on_call_end, syst
                     first_turn = "(The business has just answered. Introduce yourself and begin.)"
                 break
     except Exception as e:
-        print(f"Vaani Live start-event read: {type(e).__name__}: {e}")
+        print(f"Kamakshi Live start-event read: {type(e).__name__}: {e}")
 
     config = types.LiveConnectConfig(
         response_modalities=["AUDIO"],
@@ -137,7 +137,7 @@ async def handle_media_stream(websocket: WebSocket, ai_client, on_call_end, syst
 
     try:
         async with ai_client.aio.live.connect(model=LIVE_MODEL, config=config) as session:
-            # Vaani speaks first.
+            # Kamakshi speaks first.
             await session.send_client_content(
                 turns={"role": "user", "parts": [{"text": first_turn or "(The caller has just connected. Greet them now.)"}]},
                 turn_complete=True,
@@ -154,7 +154,7 @@ async def handle_media_stream(websocket: WebSocket, ai_client, on_call_end, syst
                             stream_sid = msg["start"]["streamSid"]
                             params = msg["start"].get("customParameters") or {}
                             caller_phone = params.get("caller", "Unknown")
-                            print(f"🎙️ Vaani Live call from {caller_phone}")
+                            print(f"🎙️ Kamakshi Live call from {caller_phone}")
                         elif event == "media":
                             last_audio_at = time.monotonic()
                             payload = base64.b64decode(msg["media"]["payload"])
@@ -181,8 +181,8 @@ async def handle_media_stream(websocket: WebSocket, ai_client, on_call_end, syst
                               for fc in message.tool_call.function_calls:
                                   if fc.name == "press_digits" and stream_sid:
                                       digits = str((fc.args or {}).get("digits", ""))
-                                      print(f"☎️ Vaani pressing digits: {digits}")
-                                      transcript.append(f"Vaani: [pressed {digits}]")
+                                      print(f"☎️ Kamakshi pressing digits: {digits}")
+                                      transcript.append(f"Kamakshi: [pressed {digits}]")
                                       audio = dtmf_mulaw(digits)
                                       for i in range(0, len(audio), 160):
                                           await websocket.send_text(json.dumps({
@@ -202,7 +202,7 @@ async def handle_media_stream(websocket: WebSocket, ai_client, on_call_end, syst
                           if sc.input_transcription and sc.input_transcription.text:
                               transcript.append(f"Caller: {sc.input_transcription.text}")
                           if sc.output_transcription and sc.output_transcription.text:
-                              transcript.append(f"Vaani: {sc.output_transcription.text}")
+                              transcript.append(f"Kamakshi: {sc.output_transcription.text}")
                           if message.data and stream_sid:
                               payload = base64.b64encode(
                                   pcm24k_to_mulaw8k(message.data)).decode()
@@ -219,7 +219,7 @@ async def handle_media_stream(websocket: WebSocket, ai_client, on_call_end, syst
                                   stop.set()
                                   break
                 except Exception as e:
-                    print(f"❌ Vaani Live gemini side: {type(e).__name__}: {e}")
+                    print(f"❌ Kamakshi Live gemini side: {type(e).__name__}: {e}")
                 finally:
                     stop.set()
 
@@ -228,10 +228,10 @@ async def handle_media_stream(websocket: WebSocket, ai_client, on_call_end, syst
                     await asyncio.sleep(1)
                     now = time.monotonic()
                     if now - started >= (max_seconds or MAX_CALL_SECONDS):
-                        print("⏱️ Vaani Live: hard cap reached, ending call")
+                        print("⏱️ Kamakshi Live: hard cap reached, ending call")
                         break
                     if now - last_audio_at >= SILENCE_TIMEOUT and now - started > 20 and not system_instruction:
-                        print("⏱️ Vaani Live: silence timeout, ending call")
+                        print("⏱️ Kamakshi Live: silence timeout, ending call")
                         break
                 stop.set()
 
@@ -242,7 +242,7 @@ async def handle_media_stream(websocket: WebSocket, ai_client, on_call_end, syst
             for t in tasks:
                 t.cancel()
     except Exception as e:
-        print(f"❌ Vaani Live session: {type(e).__name__}: {e}")
+        print(f"❌ Kamakshi Live session: {type(e).__name__}: {e}")
     finally:
         try:
             await websocket.close()
@@ -250,7 +250,7 @@ async def handle_media_stream(websocket: WebSocket, ai_client, on_call_end, syst
             pass
 
     duration = time.monotonic() - started
-    print(f"📞 Vaani Live call ended after {duration:.0f}s")
+    print(f"📞 Kamakshi Live call ended after {duration:.0f}s")
     if task is not None and outbound_report is not None:
         await outbound_report(task, "\n".join(transcript) or "(no transcript)")
     elif transcript:

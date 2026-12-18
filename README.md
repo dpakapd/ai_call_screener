@@ -11,16 +11,16 @@ It is. I got it done using Twilio and Gemini, running on a Raspberry Pi Zero 2 W
 ## How it works
 
 1. My phone forwards calls from unknown numbers to a dedicated Twilio number.
-2. Twilio hits the `/incoming-call-live` webhook on the Pi (through an ngrok tunnel) and opens a live audio stream to it. The Pi bridges that stream to **Gemini Live**, and Vaani actually talks to the caller — *"Hi.. This is Vaani, answering Deepak's phone. How can I help you?"*
+2. Twilio hits the `/incoming-call-live` webhook on the Pi (through an ngrok tunnel) and opens a live audio stream to it. The Pi bridges that stream to **Gemini Live**, and Kamakshi actually talks to the caller — *"Hi.. This is Kamakshi, answering Deepak's phone. How can I help you?"*
 3. She works like a personal assistant taking a message: get the name, the callback number, and briefly why they called. Sales pitches get politely shown the door. Urgent callers are told to text me directly. The whole conversation is hard-capped at **55 seconds** in code, so no caller — human or bot — can keep her chatting and run up the bill.
 4. When the call ends, the transcript goes to Gemini (`gemini-flash-latest`) for a strict JSON verdict: `status` (`legit` or `spam`), `caller_name`, `callback_number`, and a `summary`.
 5. I get a Telegram message with the caller's name, number, and a concise summary. Legitimate calls ping me; likely spam arrives silently, so I can check what she caught without being interrupted by it.
 
-The original record-and-screen flow (`/incoming-call` → 20-second recording → Gemini listens to the audio) is still in the code as a fallback. Vaani went interactive in December 2026; [REPORT.md](REPORT.md) tells that story.
+The original record-and-screen flow (`/incoming-call` → 20-second recording → Gemini listens to the audio) is still in the code as a fallback. Kamakshi went interactive in December 2026; [REPORT.md](REPORT.md) tells that story.
 
 ## Why interactive, and why the cap?
 
-The first version was deliberately one-way: a greeting and a 20-second recording, because a conversational agent could keep a telemarketer talking while Twilio's meter runs ($0.0085 per minute for incoming calls). What changed my mind was the arithmetic. Twilio bills by the minute, so a 20-second call and a 55-second call cost the same voice minute. Add Media Streams ($0.0044/min) and Gemini Live audio (about $0.005/min in, $0.018/min out), and a full interactive call costs roughly **2.7 cents** — for a real conversation where Vaani can ask "sorry, who is this?" instead of hoping the caller volunteers it.
+The first version was deliberately one-way: a greeting and a 20-second recording, because a conversational agent could keep a telemarketer talking while Twilio's meter runs ($0.0085 per minute for incoming calls). What changed my mind was the arithmetic. Twilio bills by the minute, so a 20-second call and a 55-second call cost the same voice minute. Add Media Streams ($0.0044/min) and Gemini Live audio (about $0.005/min in, $0.018/min out), and a full interactive call costs roughly **2.7 cents** — for a real conversation where Kamakshi can ask "sorry, who is this?" instead of hoping the caller volunteers it.
 
 The 55-second hard cap is what makes this safe. She is prompted to finish in 40, and the code ends the call at 55 no matter what. The greeting still tells urgent callers to text me directly — that is the safety net if Gemini ever misclassifies a call.
 
@@ -72,7 +72,7 @@ Restart=always
 WantedBy=multi-user.target
 ```
 
-Do the same for ngrok (`ngrok http 8000 --url=<your-static-domain>`), enable both, and point your Twilio number's voice webhook at `https://<your-static-domain>/incoming-call-live` (HTTP POST) for interactive Vaani, or `/incoming-call` for the original record-and-screen flow. Finally, set up call forwarding for unknown numbers on your phone/carrier to the Twilio number — the exact codes vary by carrier, and some carriers charge for forwarding, so check first.
+Do the same for ngrok (`ngrok http 8000 --url=<your-static-domain>`), enable both, and point your Twilio number's voice webhook at `https://<your-static-domain>/incoming-call-live` (HTTP POST) for interactive Kamakshi, or `/incoming-call` for the original record-and-screen flow. Finally, set up call forwarding for unknown numbers on your phone/carrier to the Twilio number — the exact codes vary by carrier, and some carriers charge for forwarding, so check first.
 
 Add the cleanup job to crontab:
 
