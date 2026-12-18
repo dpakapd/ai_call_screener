@@ -1,5 +1,7 @@
 import os
 import json
+import secrets
+import uuid
 import httpx
 import asyncio
 from fastapi import FastAPI, Request, Form, BackgroundTasks, WebSocket
@@ -28,7 +30,7 @@ async def handle_incoming_call(request: Request):
     response = VoiceResponse()
     
     greeting = (
-        "Hi.. This is Freya, answering Deepak’s phone. How can I help you? "
+        "Hi.. This is Vaani, answering Deepak’s phone. How can I help you? "
         "Go ahead and leave a brief message with your name and number. "
         "If it’s urgent please text Deepak."
     )
@@ -161,12 +163,12 @@ async def process_voicemail(
 
 
 # ---------------------------------------------------------------------------
-# 4. Freya Live (interactive screening, prototype)
+# 4. Vaani Live (interactive screening, prototype)
 # ---------------------------------------------------------------------------
 async def analyze_transcript_and_notify(caller_phone: str, transcript: str):
-    """Classify a Freya Live conversation transcript and alert via Telegram."""
+    """Classify a Vaani Live conversation transcript and alert via Telegram."""
     if os.getenv("FREYA_NOTIFY", "1") == "0":
-        print("Freya Live notify disabled (staging); transcript:\n" + transcript)
+        print("Vaani Live notify disabled (staging); transcript:\n" + transcript)
         return
     evaluation_schema = types.Schema(
         type="OBJECT",
@@ -198,7 +200,7 @@ async def analyze_transcript_and_notify(caller_phone: str, transcript: str):
     except Exception as e:
         print(f"❌ Transcript evaluation failed: {e}")
         decision = {"status": "legit", "caller_name": "Unknown",
-                    "summary": "Freya Live transcript:\n" + transcript}
+                    "summary": "Vaani Live transcript:\n" + transcript}
 
     status = decision.get("status", "unknown")
     header = "📞 *New Voicemail Alert*" if status == "legit" else "🚫 *Likely Spam Detected*"
@@ -216,12 +218,12 @@ async def analyze_transcript_and_notify(caller_phone: str, transcript: str):
                   "text": message_text, "parse_mode": "Markdown",
                   "disable_notification": status != "legit"}
         )
-    print(f"✅ Freya Live Telegram alert sent ({status}): {tg_response.status_code}")
+    print(f"✅ Vaani Live Telegram alert sent ({status}): {tg_response.status_code}")
 
 
 @app.post("/incoming-call-live")
 async def handle_incoming_call_live(request: Request):
-    """Interactive variant: stream the call to Freya Live (Gemini Live)."""
+    """Interactive variant: stream the call to Vaani Live (Gemini Live)."""
     form = await request.form()
     caller = form.get("From", "Unknown")
     host = request.headers.get("host")
@@ -236,5 +238,98 @@ async def handle_incoming_call_live(request: Request):
 
 @app.websocket("/media-stream")
 async def media_stream(websocket: WebSocket):
+    # Peek at the start event is handled inside freya_live; outbound tasks
+    # are selected by task_id parameter via a wrapper below.
     await freya_live.handle_media_stream(
-        websocket, ai_client, analyze_transcript_and_notify)
+        websocket, ai_client, analyze_transcript_and_notify,
+        task_lookup=OUTBOUND_TASKS, outbound_report=report_outbound_result)
+
+
+# ---------------------------------------------------------------------------
+# 5. Vaani Outbound (call a business on Deepak's behalf)
+# ---------------------------------------------------------------------------
+OUTBOUND_TASKS = {}
+
+async def report_outbound_result(task, transcript):
+    """Summarize an outbound call and alert via Telegram."""
+    prompt = (
+        "Below is a transcript of a call Vaani made on Deepak's behalf.\n"
+        f"Task: {task['goal']}\n\n"
+        "Report the outcome in 2-4 short sentences: was it booked/done, the exact "
+        "date and time if booked, who she spoke with if named, and anything "
+        "Deepak needs to do next. If it failed, say why.\n\n" + transcript
+    )
+    try:
+        resp = ai_client.models.generate_content(model="gemini-flash-latest", contents=[prompt])
+        summary = resp.text.strip()
+    except Exception as e:
+        summary = f"Outcome unclear ({e}). Transcript:\n" + transcript
+    print(f"📋 Outbound result: {summary}")
+    bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
+    async with httpx.AsyncClient() as http_client:
+        await http_client.post(
+            f"https://api.telegram.org/bot{bot_token}/sendMessage",
+            json={"chat_id": os.getenv("TELEGRAM_CHAT_ID"),
+                  "text": f"📞 *Vaani outbound call*\n\n{summary}",
+                  "parse_mode": "Markdown"}
+        )
+    task["result"] = summary
+    task["transcript"] = transcript
+    task["done"] = True
+
+
+@app.post("/outbound-call")
+async def start_outbound_call(request: Request):
+    """Place an outbound Vaani call. Localhost/token only: never public."""
+    token = os.getenv("FREYA_OUTBOUND_TOKEN")
+    if not token or request.headers.get("x-freya-token") != token:
+        return Response(content="forbidden", status_code=403)
+    body = await request.json()
+    from twilio.rest import Client as TwilioClient
+    client = TwilioClient(os.getenv("TWILIO_ACCOUNT_SID"), os.getenv("TWILIO_AUTH_TOKEN"))
+    from_number = client.incoming_phone_numbers.list()[0].phone_number
+    task_id = uuid.uuid4().hex[:12]
+    OUTBOUND_TASKS[task_id] = {"goal": body["goal"], "done": False,
+                               "prompt": body["prompt"], "to": body["to"]}
+    base = os.getenv("FREYA_PUBLIC_BASE")  # https://<ngrok-domain>
+    call = client.calls.create(
+        to=body["to"], from_=from_number,
+        url=f"{base}/outbound-twiml/{task_id}", method="POST",
+        machine_detection=body.get("machine_detection", "Enable"),
+    )
+    OUTBOUND_TASKS[task_id]["call_sid"] = call.sid
+    print(f"📞 Outbound call {task_id} to {body['to']} sid={call.sid}")
+    return {"task_id": task_id, "call_sid": call.sid, "from": from_number}
+
+
+@app.post("/outbound-twiml/{task_id}")
+async def outbound_twiml(task_id: str, request: Request):
+    form = await request.form()
+    answered_by = form.get("AnsweredBy", "")
+    response = VoiceResponse()
+    if answered_by.startswith("machine"):
+        response.hangup()
+        task = OUTBOUND_TASKS.get(task_id)
+        if task:
+            task["result"] = "Reached voicemail/answering machine; no booking made."
+            task["done"] = True
+        return Response(content=str(response), media_type="text/xml")
+    host = request.headers.get("host")
+    connect = Connect()
+    stream = Stream(url=f"wss://{host}/media-stream")
+    stream.parameter(name="caller", value="outbound")
+    stream.parameter(name="task_id", value=task_id)
+    connect.append(stream)
+    response.append(connect)
+    return Response(content=str(response), media_type="text/xml")
+
+
+@app.get("/outbound-result/{task_id}")
+async def outbound_result(task_id: str, request: Request):
+    token = os.getenv("FREYA_OUTBOUND_TOKEN")
+    if not token or request.headers.get("x-freya-token") != token:
+        return Response(content="forbidden", status_code=403)
+    task = OUTBOUND_TASKS.get(task_id, {})
+    return {"done": task.get("done", False), "result": task.get("result"),
+            "transcript": task.get("transcript")}
+
