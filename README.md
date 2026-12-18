@@ -1,58 +1,81 @@
+# Building an AI Call Screener
 
-# 📞 Asynchronous AI Call Screener
+An AI assistant to screen calls from unknown numbers.
 
-An intelligent, autonomous call-screening pipeline built for the **Raspberry Pi Zero 2W** using FastAPI, Twilio, and Google's **Gemini 3.1 Flash-Lite**.
+What started as a simple call to a mortgage agent to check for current rates turned into a deluge of calls from unknown numbers flooding my phone every 5 minutes. Some of these calls were bots asking if I am looking to refinance, and some were excited sales representatives trying to tell me why *I MUST ACT NOW* to secure a new mortgage. After the first hour I stopped answering calls from unknown numbers, yet the phone didn't stop ringing.
 
-Instead of relying on fragile, real-time WebSocket streams, this system acts as an asynchronous gatekeeper. It politely answers unknown calls, records the message, and uses multimodal AI to analyze the raw audio. If the call is legitimate, it sends a summary to **Telegram**; if it's spam, it flags it accordingly while keeping your phone silent.
+In doing so, I missed a call from my son's doctor about his upcoming appointment, as well as from his swim school about a change in schedule. This got me thinking — is it possible to use an AI assistant to filter through the calls and voicemails, and send me a summary of which calls are important and which aren't?
 
-## ✨ Features
+It is. I got it done using Twilio and Gemini, running on a Raspberry Pi Zero 2 W at home. I wrote up the original build in Towards AI: [Building an AI Call Screener](https://pub.towardsai.net/building-an-ai-call-screener-c2391a1f73a7). This repository is the code as it runs today, and [REPORT.md](REPORT.md) explains in detail how it works and what has changed since the article.
 
-* **Autonomous Background Operation**: Runs as a permanent `systemd` service on Raspberry Pi, independent of any host computer.
-* **Ultra-Low Cost (March 2026)**: Utilizes **Gemini 3.1 Flash-Lite**, reducing AI processing costs by **75%** compared to previous generations.
-* **Zero-Latency Greeting**: Uses Twilio's **Amazon Polly (Aditi)** neural voice for instant, high-quality interaction.
-* **Telegram Integration**: Delivers formatted summaries with distinct headers for "New Voicemail" vs. "Likely Spam."
-* **Auto-Cleanup**: Includes an automated Cron job that deletes Twilio recordings every 10 days to maintain a $0.00 storage bill.
+## How it works
 
-## 🏗️ Architecture Flow
+1. My phone forwards calls from unknown numbers to a dedicated Twilio number.
+2. Twilio hits the `/incoming-call` webhook on the Pi (through an ngrok tunnel). The Pi replies with TwiML: a greeting in an Australian voice — *"Hi, I'm Freya, the assistant for Deepak"* — and records up to 20 seconds of audio.
+3. When the recording finishes, Twilio posts to `/process-voicemail`. The Pi acknowledges immediately and does the real work in a background task, so the caller is never kept waiting.
+4. The Pi downloads the `.wav` recording from Twilio and sends the raw audio to Gemini (`gemini-flash-latest`). Gemini listens to it directly — no separate transcription step — and returns strict JSON: `status` (`legit` or `spam`), `caller_name`, `callback_number`, and a `summary`.
+5. I get a Telegram message with the caller's name, number, and a concise summary. Legitimate calls and likely spam get different headers, so I can glance and move on.
+6. A nightly cron job deletes Twilio recordings older than 10 days, so storage stays at $0.00.
 
-1. **The Gateway**: Twilio answers, plays the greeting, and records up to 20 seconds of audio.
-2. **The Orchestrator**: Twilio hits the FastAPI `/process-voicemail` webhook. FastAPI acknowledges the request and spins up a background task.
-3. **The Brain**: The Pi downloads the `.wav` file and sends it to **Gemini 3.1 Flash-Lite** for strict JSON evaluation (`spam` vs. `legit`).
-4. **The Delivery**: FastAPI fires a Telegram Bot API request to your phone with the caller's name, number, and a concise summary.
+## Why one-way screening?
 
-## 📋 Prerequisites
+I deliberately did not build a conversational agent that talks back and forth with the caller. Every extra minute on the call is billed by Twilio ($0.0085 per minute for incoming calls), and a chatty AI burns tokens on top of that. A 20-second recorded message costs almost nothing, and honestly, for screening, it is all you need. The greeting also tells urgent callers to text me directly — that is the safety net if Gemini ever misclassifies a call.
 
-* **Hardware**: Raspberry Pi Zero 2W (Running Raspberry Pi OS Lite).
-* **Services**: Twilio Account (Voice Number), Google Gemini API Key (Tier 1), Telegram Bot Token.
-* **Tunneling**: Ngrok with a static domain/URL.
+## What's in this repo
 
-## 🚀 Installation & Setup
+| File | What it does |
+|---|---|
+| `main.py` | The FastAPI app: greeting, recording, Gemini evaluation, Telegram alert |
+| `cleanup_recordings.py` | Deletes Twilio recordings older than 10 days (run nightly by cron) |
+| `requirements.txt` | Python dependencies, pinned to the versions running on the Pi |
+| `.env.example` | The five secrets you need to provide |
+| `REPORT.md` | A detailed report on how the system works, end to end |
 
-1. **Clone & Environment**
+## Prerequisites
+
+* A Raspberry Pi (mine is a Zero 2 W) or any always-on machine
+* A Twilio account with a voice number
+* A Google Gemini API key
+* A Telegram bot token and your chat ID
+* ngrok with a static domain, so Twilio always knows where to find you
+
+## Setup
+
 ```bash
-git clone https://github.com/yourusername/ai-call-screener.git
-cd ai-call-screener
+git clone https://github.com/dpakapd/ai_call_screener.git
+cd ai_call_screener
 python3 -m venv venv
 source venv/bin/activate
-pip install fastapi uvicorn twilio google-genai httpx python-multipart python-dotenv
-
+pip install -r requirements.txt
+cp .env.example .env   # fill in your keys
 ```
 
+Run it as a systemd service so it survives reboots and power flickers:
 
-2. **Configure Services**
-* Set up `fastapi.service` and `ngrok.service` in `/etc/systemd/system/` for 24/7 autonomy.
-* Configure `crontab -e` to run `cleanup_recordings.py` nightly at 3:00 AM.
+```ini
+# /etc/systemd/system/fastapi.service
+[Unit]
+Description=FastAPI Call Screener
+After=network.target
 
+[Service]
+User=<your-user>
+WorkingDirectory=/home/<your-user>/ai_call_screener
+ExecStart=/home/<your-user>/ai_call_screener/venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000
+Restart=always
 
-3. **Deploy**
+[Install]
+WantedBy=multi-user.target
+```
+
+Do the same for ngrok (`ngrok http 8000 --url=<your-static-domain>`), enable both, and point your Twilio number's voice webhook at `https://<your-static-domain>/incoming-call` (HTTP POST). Finally, set up call forwarding for unknown numbers on your phone/carrier to the Twilio number — the exact codes vary by carrier, and some carriers charge for forwarding, so check first.
+
+Add the cleanup job to crontab:
+
 ```bash
-sudo systemctl enable fastapi ngrok
-sudo systemctl start fastapi ngrok
-
+0 3 * * * /home/<your-user>/ai_call_screener/venv/bin/python /home/<your-user>/ai_call_screener/cleanup_recordings.py
 ```
 
+## A word of caution
 
-
----
-
-Would you like me to add a specific **"Troubleshooting"** section to this README that includes the `journalctl` commands we used to fix the model deprecation issues?
+The model can misclassify a call. Tune the prompt to your life, keep the "if it's urgent, text me" line in the greeting, and don't point this at a number where a missed call is an emergency. For everything else, it has given me my phone back.

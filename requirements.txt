@@ -1,7 +1,7 @@
-fastapi
-uvicorn
-twilio
-google-genai
-httpx
-python-multipart
-python-dotenv
+fastapi==0.135.1
+uvicorn==0.41.0
+twilio==9.10.3
+google-genai==1.66.0
+httpx==0.28.1
+python-multipart==0.0.22
+python-dotenv==1.2.2

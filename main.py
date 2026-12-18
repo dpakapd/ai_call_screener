@@ -12,7 +12,7 @@ from google.genai import types
 
 load_dotenv()
 
-app = FastAPI()
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 # Initialize AI Client
 ai_client = genai.Client()
@@ -26,11 +26,11 @@ async def handle_incoming_call(request: Request):
     response = VoiceResponse()
     
     greeting = (
-        "Hi, I’m Kundavai, the AI assistant for Deepak. "
+        "Hi, I’m Freya, the assistant for Deepak. "
         "Go ahead and leave a brief message with your name and number. "
         "If it’s urgent please text Deepak."
     )
-    response.say(greeting, voice="Polly.Aditi")
+    response.say(greeting, voice="Polly.Olivia-Neural")
     
     response.record(
         max_length=20,
@@ -88,7 +88,7 @@ async def analyze_and_notify(recording_url: str, caller_phone: str):
         )
         
         gemini_response = ai_client.models.generate_content(
-            model="gemini-2.0-flash",
+            model="gemini-flash-latest",
             contents=[
                 types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav"),
                 prompt
@@ -151,7 +151,7 @@ async def process_voicemail(
     background_tasks.add_task(analyze_and_notify, RecordingUrl, From)
     
     response = VoiceResponse()
-    response.say("Your message has been sent. Goodbye.", voice="Polly.Aditi")
+    response.say("Your message has been sent. Goodbye.", voice="Polly.Olivia-Neural")
     response.hangup()
     
     return Response(content=str(response), media_type="text/xml")
